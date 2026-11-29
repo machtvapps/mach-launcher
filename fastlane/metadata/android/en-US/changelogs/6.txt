@@ -1,0 +1,5 @@
+Fixed: opening Settings right after Mach starts could freeze it for several seconds.
+
+New: Settings → Home screen shows whether Mach's accessibility switch is on, with shortcuts to the TV's settings and its default home app choice.
+
+New: the loading screen shows the Mach mark on glass.
