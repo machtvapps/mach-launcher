@@ -28,16 +28,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-const val CLOUDS_BY_NIGHT = "wallpapers/clouds-by-night.webp"
-const val CLOUDS_BY_DAY = "wallpapers/clouds-by-day.webp"
+const val PEAKS_BY_NIGHT = "wallpapers/peaks-by-night.webp"
+const val PEAKS_BY_DAY = "wallpapers/peaks-by-day.webp"
 
 private val BUNDLED_RATIOS = listOf(1f, 2f, 4f)
 private const val LOW_RATIO_LIMIT = 2f
 
-data class BackgroundGradient(val from: Int, val to: Int, val rotation: Float)
+data class MaterialBackground(val day: Boolean)
 
-val DARK_GRADIENT = BackgroundGradient(0xFF152331.toInt(), 0xFF000000.toInt(), 1.6f)
-val LIGHT_GRADIENT = BackgroundGradient(0xFFECE9E6.toInt(), 0xFFFFFFFF.toInt(), 7f)
+val BLACK_MIRROR = MaterialBackground(day = false)
+val WHITE_FROST = MaterialBackground(day = true)
 
 sealed interface Wallpaper
 
@@ -92,8 +92,8 @@ class WallpaperService(
     val showsRecommendations: Boolean
         get() = settingsService.recommendationsDisplay == RecommendationsDisplay.background
 
-    val gradient: BackgroundGradient
-        get() = if (settingsService.backgroundChoice == BackgroundChoice.light) LIGHT_GRADIENT else DARK_GRADIENT
+    val material: MaterialBackground
+        get() = if (settingsService.backgroundChoice == BackgroundChoice.light) WHITE_FROST else BLACK_MIRROR
 
     suspend fun setPicture(path: String) {
         val bytes = withContext(io) {
@@ -107,7 +107,7 @@ class WallpaperService(
         clockJob?.cancel()
         val clock = Calendar.getInstance().apply { timeInMillis = now() }
         val choice = settingsService.backgroundChoice
-        if (choice == BackgroundChoice.cloudsAuto) {
+        if (choice == BackgroundChoice.peaksAuto) {
             clockJob = scope.launch {
                 delay((60 - clock.get(Calendar.SECOND)) * 1000L)
                 refresh()
@@ -115,12 +115,12 @@ class WallpaperService(
         }
         wallpaper = if (showsRecommendations) null else when (choice) {
             BackgroundChoice.dark, BackgroundChoice.light -> null
-            BackgroundChoice.cloudsNight -> BundledWallpaper(CLOUDS_BY_NIGHT)
-            BackgroundChoice.cloudsDay -> BundledWallpaper(CLOUDS_BY_DAY)
-            BackgroundChoice.cloudsAuto -> {
+            BackgroundChoice.peaksNight -> BundledWallpaper(PEAKS_BY_NIGHT)
+            BackgroundChoice.peaksDay -> BundledWallpaper(PEAKS_BY_DAY)
+            BackgroundChoice.peaksAuto -> {
                 val minutes = clock.get(Calendar.HOUR_OF_DAY) * 60 + clock.get(Calendar.MINUTE)
                 val light = isLightAt(minutes, settingsService.lightFromMinutes, settingsService.darkFromMinutes)
-                BundledWallpaper(if (light) CLOUDS_BY_DAY else CLOUDS_BY_NIGHT)
+                BundledWallpaper(if (light) PEAKS_BY_DAY else PEAKS_BY_NIGHT)
             }
             BackgroundChoice.picture -> picture
         }

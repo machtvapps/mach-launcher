@@ -79,7 +79,7 @@ class TileContent(context: Context, private val d: Float) : View(context) {
     }
 }
 
-class PlusContent(context: Context, private val d: Float, private val glyph: Bitmap) : View(context) {
+class PlusContent(context: Context, private val d: Float, private val light: Bitmap, private val dark: Bitmap) : View(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val dst = RectF()
@@ -88,12 +88,21 @@ class PlusContent(context: Context, private val d: Float, private val glyph: Bit
             field = value
             invalidate()
         }
+    var day = false
+        set(value) {
+            field = value
+            invalidate()
+        }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        fill.color = if (lit) 0x33FFFFFF else 0x1AFFFFFF
+        fill.color = when {
+            day -> if (lit) 0x331C1C1E else 0x1A1C1C1E
+            else -> if (lit) 0x33FFFFFF else 0x1AFFFFFF
+        }
         canvas.drawRoundRect(0f, 0f, w, h, TILE_RADIUS * d, TILE_RADIUS * d, fill)
+        val glyph = if (day) dark else light
         val size = glyph.width / TILE_ZOOM
         dst.set((w - size) / 2f, (h - size) / 2f, (w + size) / 2f, (h + size) / 2f)
         canvas.drawBitmap(glyph, null, dst, paint)
@@ -101,7 +110,7 @@ class PlusContent(context: Context, private val d: Float, private val glyph: Bit
 }
 
 class PlusFrame(context: Context, d: Float, margin: Int, private val plus: PlusContent, width: Int, height: Int) :
-    ZoomFrame(context, d, margin, plus, width, height, TILE_RADIUS * d, TILE_ZOOM, 0f, TILE_PRESSED) {
+    ZoomFrame(context, d, margin, plus, width, height, TILE_RADIUS * d, 1f, 0f, TILE_PRESSED) {
     override fun onFocusShown(on: Boolean) {
         plus.lit = on
     }

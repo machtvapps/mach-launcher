@@ -49,6 +49,12 @@ class StatusButtonView(context: Context, private val d: Float, glyph: String, ic
     private var litAnimator: ValueAnimator? = null
     private var scaleAnimator: ValueAnimator? = null
     private var focused = false
+    var day = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension((32 * d).toInt(), (28 * d).toInt())
@@ -92,15 +98,16 @@ class StatusButtonView(context: Context, private val d: Float, glyph: String, ic
         val w = width.toFloat()
         val h = height.toFloat()
         if (lit > 0f) {
-            fill.color = Color.argb((lit * 255).toInt(), 255, 255, 255)
+            val focusFill = if (day) FOCUSED_GLYPH_COLOR else Color.WHITE
+            fill.color = Color.argb((lit * 255).toInt(), Color.red(focusFill), Color.green(focusFill), Color.blue(focusFill))
             canvas.drawRoundRect(0f, 0f, w, h, h / 2f, h / 2f, fill)
         }
         val size = light.width / BUTTON_ZOOM
         dst.set((w - size) / 2f, (h - size) / 2f, (w + size) / 2f, (h + size) / 2f)
         image.alpha = ((1f - lit) * 255).toInt()
-        canvas.drawBitmap(light, null, dst, image)
+        canvas.drawBitmap(if (day) dark else light, null, dst, image)
         image.alpha = (lit * 255).toInt()
-        canvas.drawBitmap(dark, null, dst, image)
+        canvas.drawBitmap(if (day) light else dark, null, dst, image)
     }
 }
 
@@ -109,14 +116,13 @@ class StatusBarView(
     private val d: Float,
     screenWidth: Int,
     screenHeight: Int,
-    regular: Typeface,
     bold: Typeface,
     icons: Typeface,
 ) : FrameLayout(context) {
-    val clockPanel = GlassPanel(context, d, screenWidth, screenHeight)
-    val buttonsPanel = GlassPanel(context, d, screenWidth, screenHeight)
+    val clockPanel = GlassPanel(context, d, screenWidth, screenHeight, bends = true)
+    val buttonsPanel = GlassPanel(context, d, screenWidth, screenHeight, bends = true)
     val buttons = STATUS_GLYPHS.map { StatusButtonView(context, d, it, icons) }
-    private val date = text(regular)
+    private val date = text(bold)
     private val clock = text(bold)
 
     init {
@@ -124,7 +130,10 @@ class StatusBarView(
         clipChildren = false
         clipToPadding = false
         clockPanel.setPadding(px(18f), px(10f), px(18f), px(10f))
-        val clockRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val clockRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+        }
         clockRow.addView(date)
         clockRow.addView(clock, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             leftMargin = px(16f)
@@ -148,12 +157,20 @@ class StatusBarView(
     private fun text(face: Typeface) = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, 20 * d)
         typeface = face
-        setTextColor(Color.WHITE)
         letterSpacing = 0.15f / 20f
         includeFontPadding = false
         isSingleLine = true
+    }
+
+    fun setDay(day: Boolean) {
         val shadow = HOME_TEXT_SHADOWS.first()
-        setShadowLayer(blurPx(shadow.blurRadius, d), shadow.dx * d, shadow.dy * d, shadow.color)
+        for (view in listOf(date, clock)) {
+            view.setTextColor(if (day) FOCUSED_GLYPH_COLOR else Color.WHITE)
+            if (day) view.setShadowLayer(0f, 0f, 0f, 0) else view.setShadowLayer(blurPx(shadow.blurRadius, d), shadow.dx * d, shadow.dy * d, shadow.color)
+        }
+        buttons.forEach { it.day = day }
+        clockPanel.day = day
+        buttonsPanel.day = day
     }
 
     fun tick(now: Long) {

@@ -22,7 +22,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.LinearGradient
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
@@ -33,7 +32,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 private const val GLASS_WIDTH = 480
-private const val GLASS_BLUR = 15.0
+private const val GLASS_BLUR = 4.0
 private const val GRID_BLUR = 10.0
 
 private val GLASS_SATURATION = floatArrayOf(
@@ -67,15 +66,10 @@ class GlassBaker(private val screenWidth: Int, private val screenHeight: Int, de
         return cover
     }
 
-    fun gradient(gradient: BackgroundGradient): Bitmap {
-        val w = screenWidth.toFloat()
-        val h = screenHeight.toFloat()
-        val bitmap = Bitmap.createBitmap(screenWidth, screenHeight, Bitmap.Config.ARGB_8888)
-        val shader = LinearGradient(0f, h / 2f, w, h / 2f, gradient.from, gradient.to, Shader.TileMode.CLAMP)
-        shader.setLocalMatrix(Matrix().apply { setRotate(Math.toDegrees(gradient.rotation.toDouble()).toFloat(), w / 2f, h / 2f) })
-        Canvas(bitmap).drawRect(0f, 0f, w, h, Paint(Paint.DITHER_FLAG).apply { this.shader = shader })
-        return bitmap
-    }
+    private val materials = HashMap<Boolean, Bitmap>()
+
+    fun material(background: MaterialBackground): Bitmap =
+        materials.getOrPut(background.day) { bakeMaterial(screenWidth, screenHeight, background.day) }
 
     private fun paintScrim(canvas: Canvas, w: Float, h: Float) {
         val vertical = Paint(Paint.DITHER_FLAG).apply {

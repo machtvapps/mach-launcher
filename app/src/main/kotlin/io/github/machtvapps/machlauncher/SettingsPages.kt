@@ -26,6 +26,7 @@ class SettingsPages(
     private val recommendations: RecommendationsService,
     private val settings: SettingsService,
     private val navigator: PanelNavigator,
+    private val launcher: App,
     private val setPicture: (String) -> Unit,
 ) {
     fun first() = PanelPage(
@@ -35,11 +36,18 @@ class SettingsPages(
                 PanelRow(AppStrings.applications, RowLeading.Glyph(Glyphs.GRID), RowTrailing.Chevron, focusFirst = true) { navigator.push(applications()) },
                 PanelRow(AppStrings.recommendations, RowLeading.Glyph(Glyphs.FILM), RowTrailing.Chevron) { navigator.push(recommendations()) },
                 PanelRow(AppStrings.background, RowLeading.Glyph(Glyphs.PHOTOS), RowTrailing.Chevron) { navigator.push(background()) },
-                PanelRow(AppStrings.screensaver, RowLeading.Glyph(Glyphs.MOON_STARS)) { apps.openScreensaverSettings() },
                 PanelRow(AppStrings.homeScreen, RowLeading.Glyph(Glyphs.HOUSE), RowTrailing.Chevron) { navigator.push(homeScreen()) },
-                PanelRow(AppStrings.aboutLauncher, RowLeading.Glyph(Glyphs.INFO), dividerBefore = true) { navigator.showAbout() },
+                PanelRow(AppStrings.screensaver, RowLeading.Glyph(Glyphs.MOON_STARS)) { apps.openScreensaverSettings() },
+                PanelRow(AppStrings.aboutLauncher, RowLeading.Glyph(Glyphs.INFO), RowTrailing.Chevron, dividerBefore = true) { navigator.push(about()) },
             )
         },
+    )
+
+    fun about() = PanelPage(
+        title = { launcher.name },
+        rows = { listOf(PanelRow(AppStrings.updateCheck, RowLeading.Glyph(Glyphs.DOWNLOAD), focusFirst = true) { navigator.checkUpdates() }) },
+        appHeader = launcher,
+        paragraphs = listOf(AppStrings.aboutIntro, AppStrings.aboutSource("https://github.com/machtvapps/mach-launcher"), AppStrings.aboutAuthor),
     )
 
     fun appRow(app: App, focusFirst: Boolean, onPress: (() -> Unit)? = null) = PanelRow(
@@ -185,13 +193,13 @@ class SettingsPages(
                     navigator.push(choice(title, (0 until 24 * 60 step 30).toList(), minutes, ::formatMinutes, set))
                 }
             val rows = arrayListOf(
-                tile(BackgroundChoice.dark, Glyphs.MOON, AppStrings.darkGradient, first = true),
-                tile(BackgroundChoice.light, Glyphs.SUN, AppStrings.lightGradient),
-                tile(BackgroundChoice.cloudsNight, Glyphs.CLOUD_MOON, AppStrings.cloudsByNight),
-                tile(BackgroundChoice.cloudsDay, Glyphs.CLOUD_SUN, AppStrings.cloudsByDay),
-                tile(BackgroundChoice.cloudsAuto, Glyphs.CLOCK, AppStrings.cloudsAuto),
+                tile(BackgroundChoice.dark, Glyphs.MOON, AppStrings.blackMirror, first = true),
+                tile(BackgroundChoice.light, Glyphs.SUN, AppStrings.whiteFrost),
+                tile(BackgroundChoice.peaksNight, Glyphs.CLOUD_MOON, AppStrings.peaksByNight),
+                tile(BackgroundChoice.peaksDay, Glyphs.CLOUD_SUN, AppStrings.peaksByDay),
+                tile(BackgroundChoice.peaksAuto, Glyphs.CLOCK, AppStrings.peaksAuto),
             )
-            if (current == BackgroundChoice.cloudsAuto) {
+            if (current == BackgroundChoice.peaksAuto) {
                 rows.add(time(AppStrings.lightFrom, Glyphs.SUN, settings.lightFromMinutes, settings::setLightFromMinutes))
                 rows.add(time(AppStrings.darkFrom, Glyphs.MOON_STARS, settings.darkFromMinutes, settings::setDarkFromMinutes))
             }

@@ -9,8 +9,8 @@ class SettingsServiceTest {
     private val settingsService = SettingsService(FakePreferences())
 
     @Test
-    fun `background is Clouds by day by default`() {
-        assertEquals(BackgroundChoice.cloudsDay, settingsService.backgroundChoice)
+    fun `background is Peaks by day by default`() {
+        assertEquals(BackgroundChoice.peaksDay, settingsService.backgroundChoice)
 
         settingsService.setBackgroundChoice(BackgroundChoice.picture)
 
@@ -18,7 +18,7 @@ class SettingsServiceTest {
     }
 
     @Test
-    fun `Clouds, auto runs light from 07 00 and dark from 19 00 until changed`() {
+    fun `Peaks, auto runs light from 07 00 and dark from 19 00 until changed`() {
         assertEquals(7 * 60, settingsService.lightFromMinutes)
         assertEquals(19 * 60, settingsService.darkFromMinutes)
 

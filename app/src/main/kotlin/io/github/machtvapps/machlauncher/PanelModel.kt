@@ -82,7 +82,7 @@ fun firstFocusedRow(direction: Direction, rowCount: Int) = if (direction == Dire
 interface PanelNavigator {
     fun push(page: PanelPage)
     fun pop()
-    fun showAbout()
+    fun checkUpdates()
     fun pickPhoto(onPicked: (String) -> Unit)
     fun showHomeAppChoice()
 }

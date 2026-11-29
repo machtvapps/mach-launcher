@@ -47,12 +47,12 @@ class WallpaperServiceTest {
     private fun shownPicture(service: WallpaperService) = (service.wallpaper as PictureWallpaper?)?.bytes
 
     @Test
-    fun `the Dark and Light gradients follow the background choice`() = runTest {
+    fun `Black Mirror and White Frost follow the background choice`() = runTest {
         val dark = service(BackgroundChoice.dark)
         val light = service(BackgroundChoice.light)
 
-        assertEquals(DARK_GRADIENT, dark.gradient)
-        assertEquals(LIGHT_GRADIENT, light.gradient)
+        assertEquals(BLACK_MIRROR, dark.material)
+        assertEquals(WHITE_FROST, light.material)
         assertNull(dark.wallpaper)
         assertFalse(dark.showsRecommendations)
     }
@@ -73,16 +73,16 @@ class WallpaperServiceTest {
     }
 
     @Test
-    fun `Clouds by night and Clouds by day show their bundled photos`() = runTest {
-        assertEquals(CLOUDS_BY_NIGHT, shownAsset(service(BackgroundChoice.cloudsNight)))
-        assertEquals(CLOUDS_BY_DAY, shownAsset(service(BackgroundChoice.cloudsDay)))
-        assertTrue(File("src/main/assets/$CLOUDS_BY_NIGHT").exists())
-        assertTrue(File("src/main/assets/$CLOUDS_BY_DAY").exists())
+    fun `Peaks by night and Peaks by day show their bundled pictures`() = runTest {
+        assertEquals(PEAKS_BY_NIGHT, shownAsset(service(BackgroundChoice.peaksNight)))
+        assertEquals(PEAKS_BY_DAY, shownAsset(service(BackgroundChoice.peaksDay)))
+        assertTrue(File("src/main/assets/$PEAKS_BY_NIGHT").exists())
+        assertTrue(File("src/main/assets/$PEAKS_BY_DAY").exists())
     }
 
     @Test
-    fun `the cloud photos resolve to their 1080p and 4K files`() {
-        for (asset in listOf(CLOUDS_BY_NIGHT, CLOUDS_BY_DAY)) {
+    fun `the peaks pictures resolve to their 1080p and 4K files`() {
+        for (asset in listOf(PEAKS_BY_NIGHT, PEAKS_BY_DAY)) {
             val name = asset.substringAfterLast('/')
             for ((ratio, folder) in listOf(2f to "2.0x", 4f to "4.0x")) {
                 val variant = bundledVariant(asset, ratio)
@@ -93,27 +93,27 @@ class WallpaperServiceTest {
     }
 
     @Test
-    fun `Clouds, auto shows the day photo between Light from and Dark from`() = runTest {
-        val morning = service(BackgroundChoice.cloudsAuto, now = { at(8) })
-        val evening = service(BackgroundChoice.cloudsAuto, now = { at(20) })
+    fun `Peaks, auto shows the day picture between Light from and Dark from`() = runTest {
+        val morning = service(BackgroundChoice.peaksAuto, now = { at(8) })
+        val evening = service(BackgroundChoice.peaksAuto, now = { at(20) })
 
-        assertEquals(CLOUDS_BY_DAY, shownAsset(morning))
-        assertEquals(CLOUDS_BY_NIGHT, shownAsset(evening))
+        assertEquals(PEAKS_BY_DAY, shownAsset(morning))
+        assertEquals(PEAKS_BY_NIGHT, shownAsset(evening))
         morning.dispose()
         evening.dispose()
     }
 
     @Test
-    fun `Clouds, auto switches within a minute of Dark from`() = runTest {
+    fun `Peaks, auto switches within a minute of Dark from`() = runTest {
         var clock = at(18, 59, 30)
-        val wallpaperService = service(BackgroundChoice.cloudsAuto, now = { clock })
-        assertEquals(CLOUDS_BY_DAY, shownAsset(wallpaperService))
+        val wallpaperService = service(BackgroundChoice.peaksAuto, now = { clock })
+        assertEquals(PEAKS_BY_DAY, shownAsset(wallpaperService))
 
         clock = at(19)
         advanceTimeBy(31_000)
         runCurrent()
 
-        assertEquals(CLOUDS_BY_NIGHT, shownAsset(wallpaperService))
+        assertEquals(PEAKS_BY_NIGHT, shownAsset(wallpaperService))
         wallpaperService.dispose()
     }
 

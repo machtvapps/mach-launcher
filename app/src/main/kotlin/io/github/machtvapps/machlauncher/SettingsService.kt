@@ -21,15 +21,15 @@ package io.github.machtvapps.machlauncher
 import android.content.SharedPreferences
 
 private const val BACKGROUND_CHOICE_KEY = "background_choice"
-private const val LIGHT_FROM_KEY = "clouds_light_from_minutes"
-private const val DARK_FROM_KEY = "clouds_dark_from_minutes"
+private const val LIGHT_FROM_KEY = "peaks_light_from_minutes"
+private const val DARK_FROM_KEY = "peaks_dark_from_minutes"
 private const val RECOMMENDATIONS_DISPLAY_KEY = "recommendations_display"
 private const val RECOMMENDATION_SOURCES_KEY = "recommendation_sources"
 private const val RECOMMENDATION_TITLE_COUNT_KEY = "recommendation_title_count"
 private const val RECOMMENDATION_PICKS_KEY = "recommendation_picks"
 private const val RECOMMENDATION_DRAWN_AT_KEY = "recommendation_drawn_at"
 
-enum class BackgroundChoice { dark, light, cloudsNight, cloudsDay, cloudsAuto, picture }
+enum class BackgroundChoice { dark, light, peaksNight, peaksDay, peaksAuto, picture }
 
 enum class RecommendationsDisplay { off, row, background }
 
@@ -38,7 +38,7 @@ val RECOMMENDATION_TITLE_COUNTS = listOf(3, 4, 5, 6, 7, 8, 9)
 class SettingsService(private val preferences: SharedPreferences) : ChangeNotifier() {
     val backgroundChoice: BackgroundChoice
         get() = BackgroundChoice.entries.firstOrNull { it.name == preferences.getString(BACKGROUND_CHOICE_KEY, null) }
-            ?: BackgroundChoice.cloudsDay
+            ?: BackgroundChoice.peaksDay
 
     val lightFromMinutes: Int get() = preferences.getInt(LIGHT_FROM_KEY, 7 * 60)
 

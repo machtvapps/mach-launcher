@@ -25,14 +25,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.text.Layout
 import android.text.TextPaint
 import android.text.TextUtils
@@ -45,6 +41,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 private const val FOCUS_MS = 90L
@@ -80,38 +77,36 @@ private fun rowHeight(row: PanelRow) = when {
     else -> 39f
 }
 
-fun sidePanelBitmap(width: Int, height: Int, d: Float): Bitmap {
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    val r = 32 * d
-    val w = width.toFloat()
-    val h = height.toFloat()
-    val shape = Path().apply {
-        addRoundRect(RectF(0f, 0f, w, h), floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r), Path.Direction.CW)
+private const val SHEET_RADIUS = 32f
+
+fun sidePanelRim(width: Int, height: Int, d: Float): RimLight =
+    RimLight(width + ceil(SHEET_RADIUS * d).toInt(), height, SHEET_RADIUS * d, d)
+
+private class PanelSheetView(
+    context: Context,
+    d: Float,
+    private val rim: RimLight,
+    private val sheetFor: (Boolean) -> Bitmap,
+    day: Boolean,
+) : View(context) {
+    private val radius = SHEET_RADIUS * d
+    private val painter = MaterialPainter()
+    var day = day
+        set(value) {
+            field = value
+            invalidate()
+        }
+    private val shape = Path()
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        shape.reset()
+        shape.addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), floatArrayOf(radius, radius, 0f, 0f, 0f, 0f, radius, radius), Path.Direction.CW)
     }
-    canvas.drawPath(shape, Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
-        shader = LinearGradient(0f, 0f, w, h, 0xFF2A2A2F.toInt(), 0xFF161618.toInt(), Shader.TileMode.CLAMP)
-    })
-    canvas.drawPath(shape, Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
-        shader = RadialGradient(
-            w, -0.1f * h, 1.4f * minOf(w, h),
-            intArrayOf(0x33FFFFFF, 0x0AFFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP,
-        )
-    })
-    canvas.drawPath(Path().apply {
-        moveTo(w, 0.5f * d)
-        lineTo(r, 0.5f * d)
-        arcTo(RectF(0.5f * d, 0.5f * d, 2 * r, 2 * r), 270f, -90f)
-        lineTo(0.5f * d, h - r)
-        arcTo(RectF(0.5f * d, h - 2 * r, 2 * r, h - 0.5f * d), 180f, -90f)
-        lineTo(w, h - 0.5f * d)
-    }, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = d
-        color = 0x14FFFFFF
-    })
-    bitmap.prepareToDraw()
-    return bitmap
+
+    override fun onDraw(canvas: Canvas) {
+        painter.draw(canvas, shape, sheetFor(day), width.toFloat(), height.toFloat())
+        rim.draw(canvas, 0f, 0f)
+    }
 }
 
 class PanelRowView(
@@ -119,7 +114,13 @@ class PanelRowView(
     private val d: Float,
     row: PanelRow,
     private val fonts: PanelFonts,
+    colors: MenuColors,
 ) : View(context) {
+    var colors = colors
+        set(value) {
+            field = value
+            invalidate()
+        }
     var row = row
         private set
     var icon: Bitmap? = null
@@ -132,6 +133,7 @@ class PanelRowView(
     private var focusAnimator: ValueAnimator? = null
     private var toggleAnimator: ValueAnimator? = null
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val card = MenuCardPainter(d)
     private val boxEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = d
@@ -201,19 +203,21 @@ class PanelRowView(
         val w = width.toFloat()
         val h = height.toFloat()
         val middle = h / 2f
-        fill.color = lerpColor(0x0AFFFFFF, Color.WHITE, t)
-        canvas.drawRoundRect(0f, 0f, w, h, 16 * d, 16 * d, fill)
-        val ink = if (t >= 0.5f) FOCUSED_GLYPH_COLOR else 0xE6FFFFFF.toInt()
+        card.draw(canvas, w, h, 16 * d, colors, 1f - t)
+        if (t > 0f) {
+            fill.color = colors.focusFill
+            fill.alpha = (t * 255).roundToInt()
+            canvas.drawRoundRect(0f, 0f, w, h, 16 * d, 16 * d, fill)
+        }
+        val ink = lerpColor(colors.ink, colors.focusInk, t)
         var x = 14 * d
         when (val leading = row.leading) {
             is RowLeading.Glyph -> {
                 val box = 34 * d
                 val top = middle - box / 2f
-                fill.color = lerpColor(0x0FFFFFFF, 0x0F000000, t)
+                fill.color = lerpColor(colors.box, colors.focusBox, t)
                 canvas.drawRoundRect(x, top, x + box, top + box, 10 * d, 10 * d, fill)
-                boxEdge.color = lerpColor(0x0AFFFFFF, 0x14000000, t)
-                canvas.drawRoundRect(x, top, x + box, top + box, 10 * d, 10 * d, boxEdge)
-                glyphPaint.color = lerpColor(0xC7FFFFFF.toInt(), FOCUSED_GLYPH_COLOR, t)
+                glyphPaint.color = ink
                 val fm = glyphPaint.fontMetrics
                 canvas.drawText(leading.glyph, x + box / 2f, middle - (fm.ascent + fm.descent) / 2f, glyphPaint)
                 x += box + 12 * d
@@ -231,13 +235,13 @@ class PanelRowView(
         var right = w - 14 * d
         when (val trailing = row.trailing) {
             RowTrailing.Chevron -> {
-                glyphPaint.color = lerpColor(0x40FFFFFF, 0x991C1C1E.toInt(), t)
+                glyphPaint.color = lerpColor(colors.chevron, colors.focusChevron, t)
                 val fm = glyphPaint.fontMetrics
                 canvas.drawText(Glyphs.CHEVRON_RIGHT, right - 10 * d, middle - (fm.ascent + fm.descent) / 2f, glyphPaint)
                 right -= 28 * d
             }
             RowTrailing.Check -> {
-                checkPaint.color = lerpColor(Color.WHITE, FOCUSED_GLYPH_COLOR, t)
+                checkPaint.color = ink
                 val fm = checkPaint.fontMetrics
                 canvas.drawText(Glyphs.CHECK, right - 12 * d, middle - (fm.ascent + fm.descent) / 2f, checkPaint)
                 right -= 36 * d
@@ -262,34 +266,42 @@ class PanelRowView(
     }
 
     private fun drawToggle(canvas: Canvas, right: Float, middle: Float) {
-        val ink = lerpColor(Color.WHITE, FOCUSED_GLYPH_COLOR, t)
+        val ink = lerpColor(colors.ink, colors.focusInk, t)
+        val surface = lerpColor(colors.knob, colors.focusFill, t)
         val width = 42 * d
         val height = 24 * d
         val left = right - width
         val top = middle - height / 2f
-        fill.color = lerpColor(Color.argb(0x29, Color.red(ink), Color.green(ink), Color.blue(ink)), Color.WHITE, toggleT)
+        fill.color = lerpColor(Color.argb(0x29, Color.red(ink), Color.green(ink), Color.blue(ink)), ink, toggleT)
         canvas.drawRoundRect(left, top, right, top + height, 12 * d, 12 * d, fill)
         boxEdge.color = lerpColor(Color.argb(0x14, Color.red(ink), Color.green(ink), Color.blue(ink)), 0x2E000000, toggleT)
         canvas.drawRoundRect(left, top, right, top + height, 12 * d, 12 * d, boxEdge)
-        fill.color = lerpColor(Color.argb(0xC7, Color.red(ink), Color.green(ink), Color.blue(ink)), 0xFF1A1A1E.toInt(), toggleT)
+        fill.color = lerpColor(Color.argb(0xC7, Color.red(ink), Color.green(ink), Color.blue(ink)), surface, toggleT)
         val knob = 9 * d
         val cx = left + 3 * d + knob + (width - 6 * d - 2 * knob) * toggleT
         canvas.drawCircle(cx, middle, knob, fill)
     }
 }
 
-private class TabStripView(context: Context, private val d: Float, private val tabs: PanelTabs, private val fonts: PanelFonts) : View(context) {
+private class TabStripView(
+    context: Context,
+    private val d: Float,
+    private val tabs: PanelTabs,
+    private val fonts: PanelFonts,
+    colors: MenuColors,
+) : View(context) {
     var focused = false
         set(value) {
             field = value
             invalidate()
         }
-    private val strip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x0DFFFFFF }
-    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = d
-    }
-    private val selectedFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x42FFFFFF }
+    var colors = colors
+        set(value) {
+            field = value
+            invalidate()
+        }
+    private val strip = MenuCardPainter(d)
+    private val selectedFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glyph = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = fonts.icons
         textSize = 20 * d
@@ -299,9 +311,7 @@ private class TabStripView(context: Context, private val d: Float, private val t
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        canvas.drawRoundRect(0f, 0f, w, h, 16 * d, 16 * d, strip)
-        edge.color = 0x0FFFFFFF
-        canvas.drawRoundRect(0.5f * d, 0.5f * d, w - 0.5f * d, h - 0.5f * d, 16 * d, 16 * d, edge)
+        strip.draw(canvas, w, h, 16 * d, colors, 1f)
         val inset = 4 * d
         val slot = (w - 2 * inset) / tabs.glyphs.size
         tabs.glyphs.forEachIndexed { i, text ->
@@ -309,13 +319,14 @@ private class TabStripView(context: Context, private val d: Float, private val t
             val left = inset + slot * i + 6 * d
             val right = inset + slot * (i + 1) - 6 * d
             if (selected) {
+                selectedFill.color = if (focused) colors.focusFill else colors.box
                 canvas.drawRoundRect(left, inset, right, h - inset, 12 * d, 12 * d, selectedFill)
-                if (focused) {
-                    edge.color = 0x47FFFFFF
-                    canvas.drawRoundRect(left, inset, right, h - inset, 12 * d, 12 * d, edge)
-                }
             }
-            glyph.color = if (selected) Color.WHITE else 0x80FFFFFF.toInt()
+            glyph.color = when {
+                selected && focused -> colors.focusInk
+                selected -> colors.ink
+                else -> colors.secondary
+            }
             val fm = glyph.fontMetrics
             canvas.drawText(text, (left + right) / 2f, h / 2f - (fm.ascent + fm.descent) / 2f, glyph)
         }
@@ -327,19 +338,23 @@ class PanelPageView(
     private val d: Float,
     val page: PanelPage,
     private val fonts: PanelFonts,
+    colors: MenuColors,
     private val loadIcon: (String, (Bitmap?) -> Unit) -> Unit,
     private val click: () -> Unit,
 ) : LinearLayout(context) {
+    private var colors = colors
+    private val secondaryTexts = ArrayList<TextView>()
+    private val lines = ArrayList<View>()
     private val title = TextView(context).apply {
         typeface = if (page.appHeader != null) fonts.medium else fonts.semiBold
-        setTextColor(Color.WHITE)
+        setTextColor(colors.ink)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, 20 * d)
         letterSpacing = (if (page.appHeader != null) 0.15f else 0.1f) / 20f
         exactText()
         maxLines = if (page.appHeader != null && !page.showsPackage) 1 else 2
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val tabStrip = page.tabs?.let { TabStripView(context, d, it, fonts) }
+    private val tabStrip = page.tabs?.let { TabStripView(context, d, it, fonts, colors) }
     private val viewport = ScrollView(context).apply {
         isVerticalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
@@ -349,12 +364,12 @@ class PanelPageView(
     private val list = LinearLayout(context).apply { orientation = VERTICAL }
     private val empty = TextView(context).apply {
         typeface = fonts.regular
-        setTextColor(0x99FFFFFF.toInt())
+        setTextColor(colors.secondary)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, 14 * d)
         letterSpacing = BODY_SPACING
         gravity = Gravity.CENTER
         visibility = GONE
-    }
+    }.also { secondaryTexts.add(it) }
     private var rows: List<PanelRowView> = emptyList()
     private var focusShown = true
     private var focus = 0
@@ -392,13 +407,14 @@ class PanelPageView(
     private fun small(text: String) = TextView(context).apply {
         this.text = text
         typeface = fonts.regular
-        setTextColor(SMALL_TEXT_COLOR)
+        setTextColor(colors.secondary)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, 12 * d)
         letterSpacing = SMALL_SPACING
         exactText()
         minHeight = px(15f)
         isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
+        secondaryTexts.add(this)
     }
 
     private fun appHeader(app: App) = LinearLayout(context).apply {
@@ -419,7 +435,7 @@ class PanelPageView(
         if (page.showsPackage) {
             addView(small(app.packageName).apply { minHeight = px(16f) }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = px(8.5f) })
             addView(small("v${app.version}"))
-            addView(View(context).apply { setBackgroundColor(0xFF3F484A.toInt()) }, LayoutParams(LayoutParams.MATCH_PARENT, px(1f)).apply {
+            addView(View(context).apply { setBackgroundColor(colors.separator) }.also { lines.add(it) }, LayoutParams(LayoutParams.MATCH_PARENT, px(1f)).apply {
                 topMargin = px(6.5f)
                 bottomMargin = px(7.5f)
             })
@@ -428,20 +444,30 @@ class PanelPageView(
         }
     }
 
-    private fun hairline() = View(context).apply {
-        background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0x1FFFFFFF, 0x05FFFFFF))
+    private fun hairline() = View(context).apply { setBackgroundColor(colors.separator) }.also { lines.add(it) }
+
+    fun setColors(next: MenuColors) {
+        colors = next
+        title.setTextColor(next.ink)
+        secondaryTexts.forEach { it.setTextColor(next.secondary) }
+        lines.forEach { it.setBackgroundColor(next.separator) }
+        tabStrip?.colors = next
+        rows.forEach { it.colors = next }
     }
 
     private fun rebuild() {
+        secondaryTexts.removeAll { it.parent === list }
+        lines.removeAll { it.parent === list }
         list.removeAllViews()
         for (paragraph in page.paragraphs) {
             list.addView(TextView(context).apply {
                 text = paragraph
                 typeface = fonts.regular
-                setTextColor(0xB3FFFFFF.toInt())
+                setTextColor(colors.secondary)
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, 14 * d)
                 letterSpacing = BODY_SPACING
                 fixLineHeight(14 * 1.35f * d)
+                secondaryTexts.add(this)
             }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { setMargins(px(14f), px(6f), px(14f), px(6f)) })
         }
         if (page.paragraphs.isNotEmpty()) list.addView(View(context), LayoutParams(LayoutParams.MATCH_PARENT, px(8f)))
@@ -450,7 +476,7 @@ class PanelPageView(
             if (entry.dividerBefore) {
                 list.addView(hairline(), LayoutParams(LayoutParams.MATCH_PARENT, px(1f)).apply { setMargins(px(14f), px(10f), px(14f), px(10f)) })
             }
-            PanelRowView(context, d, entry, fonts).also { view ->
+            PanelRowView(context, d, entry, fonts, colors).also { view ->
                 list.addView(view, LayoutParams(LayoutParams.MATCH_PARENT, px(rowHeight(entry))).apply {
                     setMargins(px(if (entry.indented) 32f else 8f), px(3f), px(8f), px(3f))
                 })
@@ -576,7 +602,10 @@ class SidePanel(
     context: Context,
     private val d: Float,
     private val fonts: PanelFonts,
-    glass: Bitmap,
+    private var colors: MenuColors,
+    rim: RimLight,
+    sheetFor: (Boolean) -> Bitmap,
+    panelWidth: Int,
     private val loadIcon: (String, (Bitmap?) -> Unit) -> Unit,
     private val click: () -> Unit,
     private val onClosed: () -> Unit,
@@ -589,6 +618,7 @@ class SidePanel(
         alpha = 0f
         clipChildren = true
     }
+    private val sheet = PanelSheetView(context, d, rim, sheetFor, colors.day)
     private val holder = FrameLayout(context)
     private val pages = ArrayList<PanelPageView>()
     private var running: ValueAnimator? = null
@@ -596,8 +626,8 @@ class SidePanel(
 
     init {
         addView(barrier, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        addView(panel, LayoutParams(glass.width, LayoutParams.MATCH_PARENT, Gravity.END))
-        panel.addView(ImageLayerView(context, glass), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(panel, LayoutParams(panelWidth, LayoutParams.MATCH_PARENT, Gravity.END))
+        panel.addView(sheet, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         val inset = (16 * d).roundToInt()
         panel.addView(holder, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply { setMargins(inset, inset, inset, inset) })
     }
@@ -631,8 +661,15 @@ class SidePanel(
         }
     }
 
+    fun setColors(next: MenuColors) {
+        if (next === colors) return
+        colors = next
+        sheet.day = next.day
+        pages.forEach { it.setColors(next) }
+    }
+
     private fun addPage(page: PanelPage): PanelPageView {
-        val view = PanelPageView(context, d, page, fonts, loadIcon, click)
+        val view = PanelPageView(context, d, page, fonts, colors, loadIcon, click)
         holder.addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         pages.add(view)
         return view
