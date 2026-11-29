@@ -415,17 +415,22 @@ class PanelHost(
     private val overlays = ArrayList<Overlay>()
     private val screenHeight = resources.displayMetrics.heightPixels
     private val iconCache = HashMap<String, Bitmap>()
-    private val rims = listOf(WIDE_PANEL, NARROW_PANEL).associateWith { width ->
-        lazy { sidePanelRim(px(width), screenHeight, d) }
-    }
-    private val sheets = listOf(WIDE_PANEL, NARROW_PANEL).flatMap { width -> listOf(width to true, width to false) }.associateWith { (width, day) ->
-        lazy { bakeMaterial(px(width), screenHeight, day) }
-    }
+    private val rims = HashMap<Float, RimLight>()
+    private val sheets = HashMap<Pair<Float, Boolean>, Bitmap>()
 
     init {
-        scope.launch(Dispatchers.Default) {
-            rims.values.forEach { it.value }
-            sheets.values.forEach { it.value }
+        scope.launch {
+            for (width in listOf(WIDE_PANEL, NARROW_PANEL)) {
+                rims[width] = withContext(Dispatchers.Default) { sidePanelRim(px(width), screenHeight, d) }
+                topPanel?.materialReady()
+            }
+            val day = isDay()
+            for (theme in listOf(day, !day)) {
+                for (width in listOf(WIDE_PANEL, NARROW_PANEL)) {
+                    sheets[width to theme] = withContext(Dispatchers.Default) { bakeMaterial(px(width), screenHeight, theme) }
+                    topPanel?.materialReady()
+                }
+            }
         }
     }
 
@@ -478,7 +483,7 @@ class PanelHost(
     }
 
     private inner class PanelOverlay(width: Float, first: PanelPage) : Overlay {
-        val panel: SidePanel = SidePanel(context, d, fonts, menuColors(), rims.getValue(width).value, { day -> sheets.getValue(width to day).value }, px(width), ::loadIcon, click) { remove(this) }
+        val panel: SidePanel = SidePanel(context, d, fonts, menuColors(), { rims[width] }, { day -> sheets[width to day] }, px(width), ::loadIcon, click) { remove(this) }
         override val view: View get() = panel
 
         init {

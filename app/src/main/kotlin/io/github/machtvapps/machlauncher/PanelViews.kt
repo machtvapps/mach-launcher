@@ -82,15 +82,19 @@ private const val SHEET_RADIUS = 32f
 fun sidePanelRim(width: Int, height: Int, d: Float): RimLight =
     RimLight(width + ceil(SHEET_RADIUS * d).toInt(), height, SHEET_RADIUS * d, d)
 
+private const val MIRROR_BASE = 0xFF050608.toInt()
+private const val FROST_BASE = 0xFFECEEF1.toInt()
+
 private class PanelSheetView(
     context: Context,
     d: Float,
-    private val rim: RimLight,
-    private val sheetFor: (Boolean) -> Bitmap,
+    private val rimFor: () -> RimLight?,
+    private val sheetFor: (Boolean) -> Bitmap?,
     day: Boolean,
 ) : View(context) {
     private val radius = SHEET_RADIUS * d
     private val painter = MaterialPainter()
+    private val base = Paint(Paint.ANTI_ALIAS_FLAG)
     var day = day
         set(value) {
             field = value
@@ -104,8 +108,14 @@ private class PanelSheetView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        painter.draw(canvas, shape, sheetFor(day), width.toFloat(), height.toFloat())
-        rim.draw(canvas, 0f, 0f)
+        val sheet = sheetFor(day)
+        if (sheet != null) {
+            painter.draw(canvas, shape, sheet, width.toFloat(), height.toFloat())
+        } else {
+            base.color = if (day) FROST_BASE else MIRROR_BASE
+            canvas.drawPath(shape, base)
+        }
+        rimFor()?.draw(canvas, 0f, 0f)
     }
 }
 
@@ -603,8 +613,8 @@ class SidePanel(
     private val d: Float,
     private val fonts: PanelFonts,
     private var colors: MenuColors,
-    rim: RimLight,
-    sheetFor: (Boolean) -> Bitmap,
+    rimFor: () -> RimLight?,
+    sheetFor: (Boolean) -> Bitmap?,
     panelWidth: Int,
     private val loadIcon: (String, (Bitmap?) -> Unit) -> Unit,
     private val click: () -> Unit,
@@ -618,7 +628,7 @@ class SidePanel(
         alpha = 0f
         clipChildren = true
     }
-    private val sheet = PanelSheetView(context, d, rim, sheetFor, colors.day)
+    private val sheet = PanelSheetView(context, d, rimFor, sheetFor, colors.day)
     private val holder = FrameLayout(context)
     private val pages = ArrayList<PanelPageView>()
     private var running: ValueAnimator? = null
@@ -660,6 +670,8 @@ class SidePanel(
             panel.alpha = it
         }
     }
+
+    fun materialReady() = sheet.invalidate()
 
     fun setColors(next: MenuColors) {
         if (next === colors) return

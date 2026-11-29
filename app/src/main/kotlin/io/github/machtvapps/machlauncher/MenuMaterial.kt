@@ -87,11 +87,11 @@ private class Mottling(private val w: Int, private val h: Int) {
 
     private fun smooth(t: Float) = t * t * (3 - 2 * t)
 
-    fun alpha(x: Int, y: Int): Float {
-        val fy = y.toFloat() / (h - 1).coerceAtLeast(1) * (gy - 1)
+    fun alpha(px: Float, py: Float): Float {
+        val fy = ((py - 0.5f) / (h - 1).coerceAtLeast(1)).coerceIn(0f, 1f) * (gy - 1)
         val y0 = fy.toInt().coerceAtMost(gy - 2)
         val ty = smooth(fy - y0)
-        val fx = x.toFloat() / (w - 1).coerceAtLeast(1) * (gx - 1)
+        val fx = ((px - 0.5f) / (w - 1).coerceAtLeast(1)).coerceIn(0f, 1f) * (gx - 1)
         val x0 = fx.toInt().coerceAtMost(gx - 2)
         val tx = smooth(fx - x0)
         val top = grid[y0 * gx + x0] + (grid[y0 * gx + x0 + 1] - grid[y0 * gx + x0]) * tx
@@ -116,58 +116,91 @@ private fun smoothstep(from: Float, to: Float, x: Float): Float {
 
 private fun level(v: Float) = v.roundToInt().coerceIn(0, 255)
 
+private const val LIGHT_STEP = 8
+
+private fun light(day: Boolean, fx: Float, fy: Float, fw: Float, fh: Float, mottling: Mottling?, out: FloatArray) {
+    val v = fy / fh
+    var r: Float
+    var g: Float
+    var b: Float
+    if (day) {
+        r = 244f - 17f * v
+        g = 245f - 15f * v
+        b = 247f - 13f * v
+        val ex = (fx - 0.5f * fw) / (1.4f * fw)
+        val ey = (fy - 0.4f * fh) / fh
+        val edgeA = ((sqrt(ex * ex + ey * ey) - 0.55f) / 0.45f).coerceIn(0f, 1f) * 0.16f
+        r = toward(r, 140f, edgeA); g = toward(g, 150f, edgeA); b = toward(b, 168f, edgeA)
+        val sx = (fx - fw) / (0.7f * fw)
+        val sy = (fy - fh) / (0.6f * fh)
+        val shadeA = (1f - sqrt(sx * sx + sy * sy) / 0.7f).coerceIn(0f, 1f) * 0.38f
+        r = toward(r, 178f, shadeA); g = toward(g, 190f, shadeA); b = toward(b, 208f, shadeA)
+        val kx = (fx - 0.18f * fw) / (0.8f * fw)
+        val ky = fy / (0.6f * fh)
+        val keyA = (1f - sqrt(kx * kx + ky * ky) / 0.7f).coerceIn(0f, 1f) * 0.95f
+        r = toward(r, 255f, keyA); g = toward(g, 255f, keyA); b = toward(b, 255f, keyA)
+        val frostA = mottling!!.alpha(fx, fy)
+        r = toward(r, 255f, frostA); g = toward(g, 255f, frostA); b = toward(b, 255f, frostA)
+    } else {
+        r = 5f - 3f * v
+        g = 6f - 4f * v
+        b = 8f - 5f * v
+        val lightA = glow(fx, fy, 0.42f * fw, -0.05f * fh, 0.55f * fw, 0.42f * fh) * 0.085f
+        r = toward(r, 205f, lightA); g = toward(g, 215f, lightA); b = toward(b, 230f, lightA)
+        val roomA = glow(fx, fy, 0.78f * fw, 0.95f * fh, 0.6f * fw, 0.35f * fh) * 0.03f
+        r = toward(r, 170f, roomA); g = toward(g, 182f, roomA); b = toward(b, 200f, roomA)
+        val ex = (fx - 0.5f * fw) / (0.75f * fw)
+        val ey = (fy - 0.45f * fh) / (0.7f * fh)
+        val edgeA = smoothstep(0.35f, 1.15f, sqrt(ex * ex + ey * ey)) * 0.75f
+        r *= 1f - edgeA
+        g *= 1f - edgeA
+        b *= 1f - edgeA
+    }
+    out[0] = r
+    out[1] = g
+    out[2] = b
+}
+
 fun bakeMaterial(width: Int, height: Int, day: Boolean): Bitmap {
     val w = width.coerceAtLeast(1)
     val h = height.coerceAtLeast(1)
     val fw = w.toFloat()
     val fh = h.toFloat()
+    val mottling = if (day) Mottling(w, h) else null
+    val gw = w / LIGHT_STEP + 2
+    val gh = h / LIGHT_STEP + 2
+    val grid = FloatArray(gw * gh * 3)
+    val sample = FloatArray(3)
+    for (j in 0 until gh) {
+        for (i in 0 until gw) {
+            light(day, i * LIGHT_STEP + 0.5f, j * LIGHT_STEP + 0.5f, fw, fh, mottling, sample)
+            val k = (j * gw + i) * 3
+            grid[k] = sample[0]
+            grid[k + 1] = sample[1]
+            grid[k + 2] = sample[2]
+        }
+    }
     val pixels = IntArray(w * h)
     val noise = Noise(if (day) 0x2F6E2B1 else 0x1B873593)
     val grain = if (day) FROST_GRAIN else MIRROR_GRAIN
-    val mottling = if (day) Mottling(w, h) else null
     for (y in 0 until h) {
-        val fy = y + 0.5f
-        val v = fy / fh
+        val j = y / LIGHT_STEP
+        val ty = (y % LIGHT_STEP) / LIGHT_STEP.toFloat()
         for (x in 0 until w) {
-            val fx = x + 0.5f
-            var r: Float
-            var g: Float
-            var b: Float
-            if (day) {
-                r = 244f - 17f * v
-                g = 245f - 15f * v
-                b = 247f - 13f * v
-                val ex = (fx - 0.5f * fw) / (1.4f * fw)
-                val ey = (fy - 0.4f * fh) / fh
-                val edgeA = ((sqrt(ex * ex + ey * ey) - 0.55f) / 0.45f).coerceIn(0f, 1f) * 0.16f
-                r = toward(r, 140f, edgeA); g = toward(g, 150f, edgeA); b = toward(b, 168f, edgeA)
-                val sx = (fx - fw) / (0.7f * fw)
-                val sy = (fy - fh) / (0.6f * fh)
-                val shadeA = (1f - sqrt(sx * sx + sy * sy) / 0.7f).coerceIn(0f, 1f) * 0.38f
-                r = toward(r, 178f, shadeA); g = toward(g, 190f, shadeA); b = toward(b, 208f, shadeA)
-                val kx = (fx - 0.18f * fw) / (0.8f * fw)
-                val ky = fy / (0.6f * fh)
-                val keyA = (1f - sqrt(kx * kx + ky * ky) / 0.7f).coerceIn(0f, 1f) * 0.95f
-                r = toward(r, 255f, keyA); g = toward(g, 255f, keyA); b = toward(b, 255f, keyA)
-                val frostA = mottling!!.alpha(x, y)
-                r = toward(r, 255f, frostA); g = toward(g, 255f, frostA); b = toward(b, 255f, frostA)
-            } else {
-                r = 5f - 3f * v
-                g = 6f - 4f * v
-                b = 8f - 5f * v
-                val lightA = glow(fx, fy, 0.42f * fw, -0.05f * fh, 0.55f * fw, 0.42f * fh) * 0.085f
-                r = toward(r, 205f, lightA); g = toward(g, 215f, lightA); b = toward(b, 230f, lightA)
-                val roomA = glow(fx, fy, 0.78f * fw, 0.95f * fh, 0.6f * fw, 0.35f * fh) * 0.03f
-                r = toward(r, 170f, roomA); g = toward(g, 182f, roomA); b = toward(b, 200f, roomA)
-                val ex = (fx - 0.5f * fw) / (0.75f * fw)
-                val ey = (fy - 0.45f * fh) / (0.7f * fh)
-                val edgeA = smoothstep(0.35f, 1.15f, sqrt(ex * ex + ey * ey)) * 0.75f
-                r *= 1f - edgeA
-                g *= 1f - edgeA
-                b *= 1f - edgeA
-            }
+            val i = x / LIGHT_STEP
+            val tx = (x % LIGHT_STEP) / LIGHT_STEP.toFloat()
+            val k00 = (j * gw + i) * 3
+            val k10 = k00 + 3
+            val k01 = k00 + gw * 3
+            val k11 = k01 + 3
             val n = (noise.next() - 0.5f) * grain + noise.next() + noise.next() - 1f
-            pixels[y * w + x] = (0xFF shl 24) or (level(r + n) shl 16) or (level(g + n) shl 8) or level(b + n)
+            var argb = 0xFF shl 24
+            for (c in 0 until 3) {
+                val top = grid[k00 + c] + (grid[k10 + c] - grid[k00 + c]) * tx
+                val bottom = grid[k01 + c] + (grid[k11 + c] - grid[k01 + c]) * tx
+                argb = argb or (level(top + (bottom - top) * ty + n) shl (16 - 8 * c))
+            }
+            pixels[y * w + x] = argb
         }
     }
     return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888).also { it.prepareToDraw() }
