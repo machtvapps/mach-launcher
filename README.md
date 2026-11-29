@@ -66,7 +66,7 @@ The debug build installs beside a release as `io.github.machtvapps.machlauncher.
 
 ## Credits
 
-Forked from [Arc Launcher](https://github.com/meddouribadis/arclauncher) 1.2.0 by Badis Meddouri, which builds on [LTvLauncher](https://github.com/LeanBitLab/LtvLauncher) and [FLauncher](https://gitlab.com/flauncher/flauncher). Text is set in [Inter](https://github.com/rsms/inter), under the SIL Open Font License.
+Forked from [Arc Launcher](https://github.com/meddouribadis/arclauncher) 1.2.0 by Badis Meddouri, which builds on [LTvLauncher](https://github.com/LeanBitLab/LtvLauncher) and [FLauncher](https://gitlab.com/flauncher/flauncher). Text is set in [Inter](https://github.com/rsms/inter), under the SIL Open Font License. Icons are from Flutter's [cupertino_icons](https://pub.dev/packages/cupertino_icons), under the MIT License.
 
 ## License
 
