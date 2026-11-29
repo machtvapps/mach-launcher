@@ -1,0 +1,7 @@
+New look: Peaks by day and Peaks by night replace the cloud photos, Dark and Light gradient become Black Mirror and White Frost, and glass and menus follow day or night.
+
+If you used Clouds by night or Clouds, auto, choose your background again. Light from and Dark from are back to 07:00 and 19:00.
+
+The screensaver is now Mach Peaks: choose it again in the TV's screensaver settings.
+
+About opens in Settings; Home screen sits above Screensaver.
