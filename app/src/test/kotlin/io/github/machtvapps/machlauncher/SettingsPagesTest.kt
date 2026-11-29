@@ -419,6 +419,26 @@ class SettingsPagesTest {
     }
 
     @Test
+    fun `The Home screen page shows whether the accessibility switch is on and opens its settings`() = runTest {
+        val pages = pages()
+        assertEquals(listOf("Accessibility switch", "Default home app", "Reset Home screen"), labels(pages.homeScreen()))
+        assertEquals("Off", (pages.homeScreen().row("Accessibility switch").trailing as RowTrailing.Label).text)
+
+        channel.homeSwitchOn = true
+        assertEquals("On", (pages.homeScreen().row("Accessibility switch").trailing as RowTrailing.Label).text)
+
+        pages.homeScreen().row("Accessibility switch").onPress()
+        assertTrue("openAccessibilitySettings" in channel.calls)
+    }
+
+    @Test
+    fun `Default home app opens Android's Home app settings`() = runTest {
+        pages().homeScreen().row("Default home app").onPress()
+
+        assertTrue("openHomeSettings" in channel.calls)
+    }
+
+    @Test
     fun `The Home screen page carries its five paragraphs`() = runTest {
         assertEquals(5, pages().homeScreen().paragraphs.size)
     }

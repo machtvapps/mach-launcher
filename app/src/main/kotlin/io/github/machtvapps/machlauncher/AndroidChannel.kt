@@ -29,6 +29,8 @@ interface AndroidChannel {
     fun openHomeSettings()
     fun openScreensaverSettings()
     fun resetHomeScreen(): Boolean
+    fun isHomeSwitchOn(): Boolean
+    fun openAccessibilitySettings()
     fun openAppInfo(packageName: String)
     fun uninstallApp(packageName: String)
     fun openInputPicker()

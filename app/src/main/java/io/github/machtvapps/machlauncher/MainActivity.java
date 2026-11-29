@@ -19,6 +19,7 @@
 package io.github.machtvapps.machlauncher;
 
 import android.Manifest;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
 import android.app.role.RoleManager;
 import android.content.Intent;
@@ -30,6 +31,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.KeyEvent;
+import android.view.accessibility.AccessibilityManager;
 
 import androidx.core.content.FileProvider;
 
@@ -111,6 +113,29 @@ public class MainActivity extends Activity {
 
     boolean openHomeSettings() {
         return tryStartActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+    }
+
+    boolean isHomeSwitchOn() {
+        AccessibilityManager manager = (AccessibilityManager) getSystemService(ACCESSIBILITY_SERVICE);
+        String service = HomeButtonService.class.getName();
+        for (AccessibilityServiceInfo info : manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+            if (getPackageName().equals(info.getResolveInfo().serviceInfo.packageName)
+                    && service.equals(info.getResolveInfo().serviceInfo.name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    boolean openAccessibilitySettings() {
+        PackageManager manager = getPackageManager();
+        ResolveInfo accessibility = manager.resolveActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), PackageManager.MATCH_DEFAULT_ONLY);
+        ResolveInfo settings = manager.resolveActivity(new Intent(Settings.ACTION_SETTINGS), PackageManager.MATCH_DEFAULT_ONLY);
+        if (accessibility != null && settings != null
+                && accessibility.activityInfo.packageName.equals(settings.activityInfo.packageName)) {
+            return tryStartActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        }
+        return openSettings();
     }
 
     boolean openAppInfo(String packageName) {

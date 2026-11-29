@@ -32,6 +32,12 @@ class ActivityChannel(private val activity: MainActivity) : AndroidChannel {
 
     override fun resetHomeScreen(): Boolean = activity.resetHomeScreen()
 
+    override fun isHomeSwitchOn(): Boolean = activity.isHomeSwitchOn()
+
+    override fun openAccessibilitySettings() {
+        activity.openAccessibilitySettings()
+    }
+
     override fun openAppInfo(packageName: String) {
         activity.openAppInfo(packageName)
     }

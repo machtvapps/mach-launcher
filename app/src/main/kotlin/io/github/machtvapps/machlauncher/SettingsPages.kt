@@ -223,7 +223,13 @@ class SettingsPages(
         ),
         rows = {
             listOf(
-                PanelRow(AppStrings.resetHomeScreen, focusFirst = true) {
+                PanelRow(
+                    AppStrings.accessibilitySwitch,
+                    trailing = RowTrailing.Label(if (apps.homeSwitchOn) AppStrings.on else AppStrings.off),
+                    focusFirst = true,
+                ) { apps.openAccessibilitySettings() },
+                PanelRow(AppStrings.defaultHomeApp) { apps.openHomeSettings() },
+                PanelRow(AppStrings.resetHomeScreen) {
                     if (!apps.resetHomeScreen()) navigator.showHomeAppChoice()
                 },
             )
