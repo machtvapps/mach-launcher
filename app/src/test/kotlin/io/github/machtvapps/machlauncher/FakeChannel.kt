@@ -25,6 +25,7 @@ class FakeChannel : AndroidChannel {
     var programReads = 0
     var bannerReads = 0
     var resetResult = true
+    var homeSwitchOn = false
     val calls = ArrayList<String>()
     lateinit var sendEvent: (Map<String, Any?>) -> Unit
 
@@ -57,6 +58,12 @@ class FakeChannel : AndroidChannel {
     }
 
     override fun resetHomeScreen() = resetResult
+
+    override fun isHomeSwitchOn() = homeSwitchOn
+
+    override fun openAccessibilitySettings() {
+        calls.add("openAccessibilitySettings")
+    }
 
     override fun openAppInfo(packageName: String) {
         calls.add("openAppInfo $packageName")

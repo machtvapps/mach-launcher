@@ -118,6 +118,10 @@ class AppsService(
 
     fun resetHomeScreen(): Boolean = channel.resetHomeScreen()
 
+    val homeSwitchOn: Boolean get() = channel.isHomeSwitchOn()
+
+    fun openAccessibilitySettings() = channel.openAccessibilitySettings()
+
     fun openInputPicker() = channel.openInputPicker()
 
     fun toggleDocked(app: App) {

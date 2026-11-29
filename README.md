@@ -52,6 +52,8 @@ On many TVs the built-in launcher keeps the Home button even when another launch
 1. Some TVs have an app that decides which apps may start by themselves. If yours does, allow Mach Launcher there.
 2. Open Settings → Device Preferences → Accessibility, choose Mach Launcher and turn it on.
 
+Mach's Settings → Home screen shows whether the switch is on, with shortcuts to the TV's settings and its default home app choice.
+
 The TV warns that the switch can collect what you type; it shows that warning for every accessibility app. Mach's switch is only told which app has come to the front: it can't read the screen or see your key presses.
 
 To go back, press Reset Home screen in Mach's Settings → Home screen.
