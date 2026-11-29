@@ -16,8 +16,8 @@ fun skyPosition(minutes: Int, lightFrom: Int, darkFrom: Int): SkyPosition {
     return SkyPosition(across, sin(PI * across).toFloat())
 }
 
-fun showsDayClouds(choice: BackgroundChoice, minutes: Int, lightFrom: Int, darkFrom: Int): Boolean = when (choice) {
-    BackgroundChoice.light, BackgroundChoice.cloudsDay -> true
-    BackgroundChoice.dark, BackgroundChoice.cloudsNight -> false
-    BackgroundChoice.cloudsAuto, BackgroundChoice.picture -> isLightAt(minutes, lightFrom, darkFrom)
+fun isDaytime(choice: BackgroundChoice, minutes: Int, lightFrom: Int, darkFrom: Int): Boolean = when (choice) {
+    BackgroundChoice.light, BackgroundChoice.peaksDay -> true
+    BackgroundChoice.dark, BackgroundChoice.peaksNight -> false
+    BackgroundChoice.peaksAuto, BackgroundChoice.picture -> isLightAt(minutes, lightFrom, darkFrom)
 }

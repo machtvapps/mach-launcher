@@ -25,11 +25,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.text.TextPaint
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -55,17 +54,12 @@ import kotlinx.coroutines.withContext
 
 const val WIDE_PANEL = 380f
 const val NARROW_PANEL = 300f
-private const val DIALOG_FILL = 0xFF1E1E1E.toInt()
 private const val PHOTO_COLUMNS = 5
 private const val THUMB_WIDTH = 480
 private const val FADE_MS = 150L
 private const val PHOTO_FOCUS_MS = 90L
 private const val NOTES_SCROLL_MS = 120L
-private const val PILL_FOCUS = -1
-private const val ABOUT_WIDTH = 804f
 private const val MIN_DIALOG_WIDTH = 280f
-private const val PILL_FOCUSED = 0xFFE5EBEB.toInt()
-private const val PILL_INK = 0xFF1E1E1E.toInt()
 
 private interface Overlay {
     val view: View
@@ -75,64 +69,23 @@ private interface Overlay {
 
 private class DialogButton(val label: String, val onPress: () -> Unit)
 
-private class DialogPill(
-    context: Context,
-    private val d: Float,
-    private val glyph: String,
-    private val label: String,
-    fonts: PanelFonts,
-    val onPress: () -> Unit,
-) : View(context) {
-    var focused = false
-        set(value) {
-            field = value
-            invalidate()
-        }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glyphPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = fonts.icons
-        textSize = 18 * d
-        color = PILL_INK
-    }
-    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = fonts.medium
-        textSize = 14 * d
-        letterSpacing = 1.25f / 14f
-        color = PILL_INK
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(((16 + 18 + 8 + 24) * d + textPaint.measureText(label)).toInt(), (40 * d).toInt())
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val h = height.toFloat()
-        fill.color = if (focused) PILL_FOCUSED else Color.WHITE
-        canvas.drawRoundRect(0f, 0f, width.toFloat(), h, h / 2f, h / 2f, fill)
-        val gm = glyphPaint.fontMetrics
-        canvas.drawText(glyph, 16 * d, h / 2f - (gm.ascent + gm.descent) / 2f, glyphPaint)
-        val tm = textPaint.fontMetrics
-        canvas.drawText(label, (16 + 18 + 8) * d, h / 2f - (tm.ascent + tm.descent) / 2f, textPaint)
-    }
-}
-
 private class DialogOverlay(
     context: Context,
     private val d: Float,
     private val fonts: PanelFonts,
+    private val palette: MenuColors,
     title: String?,
     content: View,
     private val buttons: List<DialogButton>,
     private val notes: ScrollView? = null,
     private val cancelable: Boolean = true,
     private val onBack: () -> Unit = {},
-    private val pill: DialogPill? = null,
     minWidthDp: Float = MIN_DIALOG_WIDTH,
     maxWidthDp: Float = 880f,
 ) : FrameLayout(context), Overlay {
     override val view: View get() = this
     private val labels = ArrayList<TextView>()
-    private var focus = if (pill != null) PILL_FOCUS else buttons.size - 1
+    private var focus = buttons.size - 1
     private var notesFocused = false
     private var notesAnimator: ValueAnimator? = null
 
@@ -140,24 +93,38 @@ private class DialogOverlay(
         setBackgroundColor(0x8A000000.toInt())
         val widest = px(maxWidthDp)
         val card = object : LinearLayout(context) {
+            private var rim: RimLight? = null
+            private var sheet: Bitmap? = null
+            private val painter = MaterialPainter()
+            private val shape = Path()
+
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val limit = minOf(MeasureSpec.getSize(widthMeasureSpec), widest)
                 super.onMeasure(MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST), heightMeasureSpec)
             }
+
+            override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+                rim = if (w > 0 && h > 0) RimLight(w, h, 20 * d, d) else null
+                sheet = if (w > 0 && h > 0) bakeMaterial(w, h, palette.day) else null
+                shape.reset()
+                shape.addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 20 * d, 20 * d, Path.Direction.CW)
+            }
+
+            override fun onDraw(canvas: Canvas) {
+                sheet?.let { painter.draw(canvas, shape, it, width.toFloat(), height.toFloat()) }
+                rim?.draw(canvas, 0f, 0f)
+            }
         }.apply {
+            setWillNotDraw(false)
             orientation = LinearLayout.VERTICAL
             minimumWidth = px(minWidthDp)
-            setPadding(px(24f), px(if (pill != null) 16f else 24f), px(24f), px(if (pill != null) 22f else 24f))
-            background = GradientDrawable().apply {
-                setColor(DIALOG_FILL)
-                cornerRadius = 20 * d
-            }
+            setPadding(px(24f), px(24f), px(24f), px(24f))
         }
         if (title != null) {
             card.addView(TextView(context).apply {
                 text = title
                 typeface = fonts.regular
-                setTextColor(Color.WHITE)
+                setTextColor(palette.ink)
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, 14 * d)
                 exactText()
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = px(16f) })
@@ -173,7 +140,7 @@ private class DialogOverlay(
                 val label = TextView(context).apply {
                     text = button.label
                     typeface = fonts.medium
-                    setTextColor(Color.WHITE)
+                    setTextColor(palette.ink)
                     setTextSize(TypedValue.COMPLEX_UNIT_PX, 14 * d)
                     letterSpacing = 1.25f / 14f
                     gravity = Gravity.CENTER
@@ -212,16 +179,17 @@ private class DialogOverlay(
 
     private fun showFocus() {
         labels.forEachIndexed { i, label ->
-            label.background = if (i == focus && !notesFocused) GradientDrawable().apply {
-                setColor(0x1AFFFFFF)
+            val focused = i == focus && !notesFocused
+            label.background = if (focused) GradientDrawable().apply {
+                setColor(palette.focusFill)
                 cornerRadius = 20 * d
             } else null
+            label.setTextColor(if (focused) palette.focusInk else palette.ink)
         }
-        pill?.focused = focus == PILL_FOCUS
         notes?.background = GradientDrawable().apply {
-            setColor(0x4D333535)
+            setColor(palette.rowTop)
             cornerRadius = 10 * d
-            setStroke(px(if (notesFocused) 2f else 1f), if (notesFocused) Color.WHITE else 0x403F484A)
+            setStroke(px(if (notesFocused) 2f else 1f), if (notesFocused) palette.ink else palette.separator)
         }
     }
 
@@ -233,22 +201,18 @@ private class DialogOverlay(
         }
         if (direction == null) {
             if (event.repeatCount == 0 && !notesFocused) {
-                if (focus == PILL_FOCUS) pill?.onPress?.invoke() else buttons.getOrNull(focus)?.onPress?.invoke()
+                buttons.getOrNull(focus)?.onPress?.invoke()
             }
             return true
         }
         val scroll = notes
         when (direction) {
             Direction.Left -> if (!notesFocused && focus > 0) focus--
-            Direction.Right -> if (!notesFocused && focus != PILL_FOCUS && focus < buttons.size - 1) focus++
-            Direction.Up -> if (pill != null) {
-                focus = PILL_FOCUS
-            } else if (scroll != null) {
+            Direction.Right -> if (!notesFocused && focus < buttons.size - 1) focus++
+            Direction.Up -> if (scroll != null) {
                 if (notesFocused) scrollNotes(scroll, -px(60f)) else notesFocused = true
             }
-            Direction.Down -> if (focus == PILL_FOCUS) {
-                focus = buttons.size - 1
-            } else if (scroll != null && notesFocused) {
+            Direction.Down -> if (scroll != null && notesFocused) {
                 if (!scrollNotes(scroll, px(60f))) notesFocused = false
             }
         }
@@ -443,8 +407,7 @@ class PanelHost(
     private val apps: AppsService,
     private val updater: Updater,
     private val version: String,
-    private val buildNumber: Long,
-    private val icon: () -> Bitmap,
+    private val isDay: () -> Boolean,
     private val click: () -> Unit,
     private val onCovered: (Boolean) -> Unit,
     private val onPanelClosed: () -> Unit,
@@ -452,13 +415,21 @@ class PanelHost(
     private val overlays = ArrayList<Overlay>()
     private val screenHeight = resources.displayMetrics.heightPixels
     private val iconCache = HashMap<String, Bitmap>()
-    private val glass = listOf(WIDE_PANEL, NARROW_PANEL).associateWith { width ->
-        lazy { sidePanelBitmap(px(width), screenHeight, d) }
+    private val rims = listOf(WIDE_PANEL, NARROW_PANEL).associateWith { width ->
+        lazy { sidePanelRim(px(width), screenHeight, d) }
+    }
+    private val sheets = listOf(WIDE_PANEL, NARROW_PANEL).flatMap { width -> listOf(width to true, width to false) }.associateWith { (width, day) ->
+        lazy { bakeMaterial(px(width), screenHeight, day) }
     }
 
     init {
-        scope.launch(Dispatchers.Default) { glass.values.forEach { it.value } }
+        scope.launch(Dispatchers.Default) {
+            rims.values.forEach { it.value }
+            sheets.values.forEach { it.value }
+        }
     }
+
+    private fun menuColors() = if (isDay()) DAY_MENU else NIGHT_MENU
 
     val active: Boolean get() = overlays.isNotEmpty() || homeChoice != null
     private var homeChoice: View? = null
@@ -507,7 +478,7 @@ class PanelHost(
     }
 
     private inner class PanelOverlay(width: Float, first: PanelPage) : Overlay {
-        val panel: SidePanel = SidePanel(context, d, fonts, glass.getValue(width).value, ::loadIcon, click) { remove(this) }
+        val panel: SidePanel = SidePanel(context, d, fonts, menuColors(), rims.getValue(width).value, { day -> sheets.getValue(width to day).value }, px(width), ::loadIcon, click) { remove(this) }
         override val view: View get() = panel
 
         init {
@@ -540,66 +511,30 @@ class PanelHost(
         topPanel?.pop()
     }
 
-    private fun body(text: String) = TextView(context).apply {
+    private fun body(text: String, colors: MenuColors) = TextView(context).apply {
         this.text = text
         typeface = fonts.regular
-        setTextColor(Color.WHITE)
+        setTextColor(colors.ink)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, 14 * d)
         exactText()
     }
 
-    override fun showAbout() {
-        lateinit var dialog: DialogOverlay
-        val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        top.addView(ImageView(context).apply {
-            setImageBitmap(roundedCover(icon(), px(72f), px(72f), 12 * d))
-        }, LinearLayout.LayoutParams(px(72f), px(72f)))
-        val names = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        names.addView(TextView(context).apply {
-            text = "Mach Launcher"
-            typeface = fonts.regular
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, 24 * d)
-            includeFontPadding = false
-        })
-        names.addView(body("v$version ($buildNumber)").apply { letterSpacing = BODY_SPACING })
-        names.addView(TextView(context).apply {
-            text = "By terminalis"
-            typeface = fonts.regular
-            setTextColor(SMALL_TEXT_COLOR)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, 12 * d)
-            letterSpacing = SMALL_SPACING
-            includeFontPadding = false
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(18.5f) })
-        top.addView(names, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = px(24f) })
-        content.addView(top)
-        content.addView(body(AppStrings.textAboutDialog("https://github.com/machtvapps/mach-launcher")), LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = px(25f) })
-        val check = DialogPill(context, d, Glyphs.DOWNLOAD, AppStrings.updateCheck, fonts) {
-            scope.launch { checkForUpdates(updater, UpdateDialogViews(), version) }
-        }
-        content.addView(check, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = px(20f)
-            bottomMargin = px(4f)
-        })
-        val buttons = listOf(DialogButton("Close") { remove(dialog) })
-        dialog = DialogOverlay(context, d, fonts, null, content, buttons, onBack = { remove(dialog) }, pill = check, minWidthDp = ABOUT_WIDTH)
-        add(dialog)
+    override fun checkUpdates() {
+        scope.launch { checkForUpdates(updater, UpdateDialogViews(), version) }
     }
 
     private inner class UpdateDialogViews : UpdateDialogs {
         override suspend fun <T> withProgress(label: String, task: suspend () -> T): T {
+            val colors = menuColors()
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
             row.addView(ProgressBar(context).apply {
-                indeterminateTintList = ColorStateList.valueOf(Color.WHITE)
+                indeterminateTintList = ColorStateList.valueOf(colors.ink)
             }, LinearLayout.LayoutParams(px(20f), px(20f)))
-            row.addView(body(label), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(16f) })
-            val dialog = DialogOverlay(context, d, fonts, null, row, emptyList(), cancelable = false)
+            row.addView(body(label, colors), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(16f) })
+            val dialog = DialogOverlay(context, d, fonts, colors, null, row, emptyList(), cancelable = false)
             add(dialog)
             try {
                 return task()
@@ -610,19 +545,20 @@ class PanelHost(
 
         override suspend fun release(title: String, message: String, notes: String, offerDownload: Boolean): Boolean =
             suspendCancellableCoroutine { result ->
+                val colors = menuColors()
                 lateinit var dialog: DialogOverlay
                 fun finish(value: Boolean) {
                     remove(dialog)
                     result.resume(value)
                 }
                 val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-                content.addView(body(message), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                content.addView(body(message, colors), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 var scroll: ScrollView? = null
                 if (notes.isNotEmpty()) {
                     content.addView(TextView(context).apply {
                         text = AppStrings.updateChangelog
                         typeface = fonts.bold
-                        setTextColor(Color.WHITE)
+                        setTextColor(colors.ink)
                         setTextSize(TypedValue.COMPLEX_UNIT_PX, 14 * d)
                     }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(14f) })
                     val tallest = px(220f)
@@ -633,7 +569,7 @@ class PanelHost(
                     }.apply {
                         isVerticalScrollBarEnabled = true
                         setPadding(px(14f), px(10f), px(14f), px(10f))
-                        addView(body(notes).apply { fixLineHeight(14 * 1.35f * d) })
+                        addView(body(notes, colors).apply { fixLineHeight(14 * 1.35f * d) })
                     }
                     content.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(8f) })
                 }
@@ -643,7 +579,7 @@ class PanelHost(
                     listOf(DialogButton("OK") { finish(false) })
                 }
                 dialog = DialogOverlay(
-                    context, d, fonts, title, content, buttons, scroll, onBack = { finish(false) },
+                    context, d, fonts, colors, title, content, buttons, scroll, onBack = { finish(false) },
                     minWidthDp = if (notes.isEmpty()) 280f else 468f, maxWidthDp = 588f,
                 )
                 add(dialog)
@@ -651,13 +587,14 @@ class PanelHost(
 
         override suspend fun confirm(title: String, body: String, action: String): Boolean =
             suspendCancellableCoroutine { result ->
+                val colors = menuColors()
                 lateinit var dialog: DialogOverlay
                 fun finish(value: Boolean) {
                     remove(dialog)
                     result.resume(value)
                 }
                 val buttons = listOf(DialogButton("Cancel") { finish(false) }, DialogButton(action) { finish(true) })
-                dialog = DialogOverlay(context, d, fonts, title, body(body), buttons, onBack = { finish(false) })
+                dialog = DialogOverlay(context, d, fonts, colors, title, body(body, colors), buttons, onBack = { finish(false) })
                 add(dialog)
             }
     }
@@ -687,6 +624,11 @@ class PanelHost(
     }
 
     fun refresh() = overlays.forEach { it.refresh() }
+
+    fun syncTheme() {
+        val colors = menuColors()
+        overlays.forEach { (it as? PanelOverlay)?.panel?.setColors(colors) }
+    }
 
     fun handleKey(event: KeyEvent, direction: Direction?): Boolean = overlays.lastOrNull()?.handleKey(event, direction) ?: true
 }

@@ -23,7 +23,6 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
 import android.util.TypedValue
@@ -39,6 +38,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.pm.PackageInfoCompat
 import java.io.File
+import java.util.Calendar
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -91,10 +91,19 @@ class HomeScreen(private val activity: MainActivity) : FrameLayout(activity) {
     private val panels: PanelHost = PanelHost(
         activity, d, fonts, scope, bakeDispatcher, channel, apps, updater,
         activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "",
-        PackageInfoCompat.getLongVersionCode(activity.packageManager.getPackageInfo(activity.packageName, 0)),
-        ::launcherIcon, ::click, ::setCovered, recommendations::applySettings,
+        { day }, ::click, ::setCovered, recommendations::applySettings,
     )
-    private val pages: SettingsPages = SettingsPages(apps, recommendations, settings, panels) { path ->
+    private val launcher = App(
+        mapOf(
+            "packageName" to activity.packageName,
+            "name" to AppStrings.machLauncher,
+            "version" to activity.packageManager.getPackageInfo(activity.packageName, 0).let {
+                "${it.versionName} (${PackageInfoCompat.getLongVersionCode(it)})"
+            },
+        ),
+        hidden = false,
+    )
+    private val pages: SettingsPages = SettingsPages(apps, recommendations, settings, panels, launcher) { path ->
         scope.launch { wallpapers.setPicture(path) }
     }
 
@@ -119,14 +128,16 @@ class HomeScreen(private val activity: MainActivity) : FrameLayout(activity) {
         clipChildren = false
         clipToPadding = false
     }
-    private val dockGlass = GlassPanel(activity, d, screenWidth, screenHeight)
+    private val dockGlass = GlassPanel(activity, d, screenWidth, screenHeight, bends = false)
     private val tiles = FrameLayout(activity).apply {
         clipChildren = false
         clipToPadding = false
     }
-    private val statusBar = StatusBarView(activity, d, screenWidth, screenHeight, regular, bold, icons)
+    private val statusBar = StatusBarView(activity, d, screenWidth, screenHeight, bold, icons)
     private val loading = loadingView()
     private val plusGlyph = bakeGlyph(PLUS_GLYPH, 32 * d * TILE_ZOOM, icons, Color.WHITE, HOME_TEXT_SHADOWS.first(), d)
+    private val plusGlyphDark = bakeGlyph(PLUS_GLYPH, 32 * d * TILE_ZOOM, icons, FOCUSED_GLYPH_COLOR, null, d)
+    private var plus: PlusContent? = null
 
     private var dockApps: List<App> = emptyList()
     private var gridApps: List<App> = emptyList()
@@ -139,7 +150,9 @@ class HomeScreen(private val activity: MainActivity) : FrameLayout(activity) {
     private var mode = RecommendationsMode.none
     private var keySeen = false
 
+    private var day = false
     private var wallpaperKey: Any? = null
+    private var shownBackground: Any? = null
     private var wallpaperGlass: Bitmap? = null
     private var wallpaperBlur: Bitmap? = null
     private var heroTextures: HeroTextures? = null
@@ -192,10 +205,12 @@ class HomeScreen(private val activity: MainActivity) : FrameLayout(activity) {
             panels.refresh()
         }
         settings.addListener {
+            syncTheme()
             syncRecommendations()
             panels.refresh()
         }
         state.addListener(::syncArea)
+        syncTheme()
         syncBackground()
         syncApps()
         syncRecommendations()
@@ -203,20 +218,28 @@ class HomeScreen(private val activity: MainActivity) : FrameLayout(activity) {
             while (true) {
                 delay(millisToNextMinute(System.currentTimeMillis()))
                 statusBar.tick(System.currentTimeMillis())
+                syncTheme()
             }
         }
     }
 
     private fun px(dp: Float) = (dp * d).roundToInt()
 
-    private fun launcherIcon(): Bitmap {
-        val size = px(72f)
-        val square = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        activity.getDrawable(R.mipmap.ic_launcher)!!.apply {
-            setBounds(0, 0, size, size)
-            draw(Canvas(square))
+    private fun syncTheme() {
+        val calendar = Calendar.getInstance()
+        val minutes = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
+        val lightFrom = settings.lightFromMinutes
+        val darkFrom = settings.darkFromMinutes
+        day = when (val shown = shownBackground) {
+            is BundledWallpaper -> shown.asset == PEAKS_BY_DAY
+            is MaterialBackground -> shown.day
+            is PictureWallpaper -> isLightAt(minutes, lightFrom, darkFrom)
+            else -> isDaytime(settings.backgroundChoice, minutes, lightFrom, darkFrom)
         }
-        return roundedCover(square, size, size, 12 * d)
+        statusBar.setDay(day)
+        dockGlass.day = day
+        plus?.day = day
+        panels.syncTheme()
     }
 
     private fun loadingView() = LinearLayout(activity).apply {
@@ -232,7 +255,7 @@ class HomeScreen(private val activity: MainActivity) : FrameLayout(activity) {
     }
 
     private fun syncBackground() {
-        val key: Any = wallpapers.wallpaper ?: wallpapers.gradient
+        val key: Any = wallpapers.wallpaper ?: wallpapers.material
         if (key == wallpaperKey) return
         wallpaperKey = key
         scope.launch {
@@ -240,7 +263,7 @@ class HomeScreen(private val activity: MainActivity) : FrameLayout(activity) {
                 val source = when (key) {
                     is BundledWallpaper -> activity.assets.open(bundledVariant(key.asset, d)).use { BitmapFactory.decodeStream(it) }
                     is PictureWallpaper -> baker.decode(key.bytes)
-                    else -> baker.gradient(key as BackgroundGradient)
+                    else -> baker.material(key as MaterialBackground)
                 }
                 val cover = baker.screenCover(source).also { it.prepareToDraw() }
                 Triple(cover, baker.glassFrom(cover), baker.gridFrom(cover))
@@ -250,6 +273,8 @@ class HomeScreen(private val activity: MainActivity) : FrameLayout(activity) {
             wallpaperGlass = glass
             wallpaperBlur = blur
             if (heroTextures == null) applyGlass(glass, blur)
+            shownBackground = key
+            syncTheme()
             clearWindowBackground()
         }
     }
@@ -295,8 +320,10 @@ class HomeScreen(private val activity: MainActivity) : FrameLayout(activity) {
         dock.forEachIndexed { i, app ->
             frames.add(addTile(app, home.tileLeft(i), home.dockTileTop))
         }
+        plus = null
         if (dock.size < HOME_COLUMNS) {
-            val plus = PlusContent(activity, d, plusGlyph)
+            val plus = PlusContent(activity, d, plusGlyph, plusGlyphDark).apply { day = this@HomeScreen.day }
+            this.plus = plus
             frames.add(place(PlusFrame(activity, d, margin, plus, tileWidth, tileHeight), home.tileLeft(dock.size), home.dockTileTop))
         }
         dockFrames = frames
@@ -639,6 +666,7 @@ class HomeScreen(private val activity: MainActivity) : FrameLayout(activity) {
         panels.onResumed()
         recommendations.refresh()
         statusBar.tick(System.currentTimeMillis())
+        syncTheme()
     }
 
     fun dispose() {

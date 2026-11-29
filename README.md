@@ -7,8 +7,8 @@ A launcher for Android TV: a dock of favourite apps, a grid of every TV app, and
 ## Screenshots
 
 <p>
-  <img src="site/screens/home-day.webp" width="49%" alt="Home over the Clouds by day background">
-  <img src="site/screens/recommendations-row.webp" width="49%" alt="Recommendations shown as a row of cards">
+  <img src="site/screens/home-day.webp" width="49%" alt="Home over the Peaks by day background">
+  <img src="site/screens/recommendations-row-black-mirror.webp" width="49%" alt="Recommendations shown as a row of cards over Black Mirror">
 </p>
 <p>
   <img src="site/screens/recommendations-hero.webp" width="49%" alt="Recommendations shown as the background">
@@ -20,8 +20,8 @@ A launcher for Android TV: a dock of favourite apps, a grid of every TV app, and
 - **Dock:** up to six favourite apps on frosted glass, in the order you set. A "+" tile adds the next one.
 - **Apps grid:** every app with a TV entry, six across, A to Z until you move a tile. Phone-only apps are left out.
 - **Recommendations:** titles from Android's Play Next list and from apps that publish TV channel rows. They show as a row of cards, or as a full-screen hero with the title's artwork behind Home. Each source has its own switch, and every source starts off.
-- **Backgrounds:** a dark or light gradient; a bundled cloud photo by night, by day, or switching with the time of day; or a photo from the TV. The cloud photos are bundled for 1080p and 4K screens.
-- **Screensaver:** the cloud photos, dimmed, with the time in a glass tile that crosses the sky. Choose Mach Clouds in the TV's screensaver settings.
+- **Backgrounds:** Black Mirror (dark glass) or White Frost (frosted light glass); a bundled picture of peaks by night, by day, or switching with the time of day; or a photo from the TV. The peaks pictures are bundled for 1080p and 4K screens.
+- **Screensaver:** the peaks pictures, dimmed, with the time in a glass tile that crosses the sky. Choose Mach Peaks in the TV's screensaver settings.
 - **Status bar:** the date and clock on the left; the TV's inputs menu, Android's Settings and Mach's settings on the right.
 - **App panel:** hold OK on a tile to move it, open it, add it to or remove it from the dock, hide it, open its app info or uninstall it.
 - **Updates:** About → Check for updates shows the latest release's changes, downloads it and opens Android's installer.

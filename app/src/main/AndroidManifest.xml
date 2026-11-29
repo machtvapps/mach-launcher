@@ -78,9 +78,9 @@
         </service>
 
         <service
-            android:name=".CloudScreensaver"
+            android:name=".PeaksScreensaver"
             android:exported="true"
-            android:label="Mach Clouds"
+            android:label="Mach Peaks"
             android:permission="android.permission.BIND_DREAM_SERVICE">
             <intent-filter>
                 <action android:name="android.service.dreams.DreamService" />

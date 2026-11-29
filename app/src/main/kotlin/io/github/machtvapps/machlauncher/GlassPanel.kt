@@ -22,7 +22,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
@@ -34,20 +33,28 @@ class GlassPanel(
     private val d: Float,
     private val screenWidth: Int,
     private val screenHeight: Int,
+    private val bends: Boolean,
 ) : FrameLayout(context) {
     private val radius = 24 * d
     private val spread = (2 * d).roundToInt()
     val switcher = FadeSwitcher<Bitmap>(600f) { invalidate() }
     private var shadow: BakedShadow? = null
-    private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x80000000.toInt() }
-    private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = d
-    }
+    private var rim: RimLight? = null
+    private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tints = HashMap<Bitmap, Int>()
+    var day = false
+        set(value) {
+            if (field == value) return
+            field = value
+            tints.clear()
+            invalidate()
+        }
     private val location = IntArray(2)
-    private val shaders = HashMap<Bitmap, BitmapShader>()
-    private val shaderMatrix = Matrix()
-    private val shaderPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private var lens: GlassLens? = null
+    private val refractions = HashMap<Bitmap, GlassLens.Refraction>()
+    private val flats = HashMap<Bitmap, BitmapShader>()
+    private val flatMatrix = Matrix()
+    private val glassPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     init {
         setWillNotDraw(false)
@@ -57,12 +64,10 @@ class GlassPanel(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         shadow = BakedShadow(w + 2 * spread, h + 2 * spread, radius + spread, 20f, d)
-        outlinePaint.shader = LinearGradient(
-            0f, 0f, 0f, h.toFloat(),
-            intArrayOf(0x40FFFFFF, 0x1AFFFFFF, 0x0AFFFFFF),
-            floatArrayOf(0f, 0.4f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+        rim = if (w > 0 && h > 0) RimLight(w, h, radius, d) else null
+        lens = if (bends && w > 0 && h > 0) GlassLens(w, h, radius, d) else null
+        refractions.clear()
+        tints.clear()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -70,19 +75,28 @@ class GlassPanel(
         val h = height.toFloat()
         shadow?.draw(canvas, -spread.toFloat(), -spread.toFloat(), 0x4D000000)
         getLocationInWindow(location)
-        shaders.keys.retainAll(switcher.entries.map { it.item }.toSet())
+        val shown = switcher.entries.map { it.item }.toSet()
+        refractions.keys.retainAll(shown)
+        flats.keys.retainAll(shown)
+        tints.keys.retainAll(shown)
+        val left = location[0].toFloat()
+        val top = location[1].toFloat()
         for (entry in switcher.entries) {
-            val bitmap = entry.item
-            val shader = shaders.getOrPut(bitmap) { BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
-            shaderMatrix.setScale(screenWidth.toFloat() / bitmap.width, screenHeight.toFloat() / bitmap.height)
-            shaderMatrix.postTranslate(-location[0].toFloat(), -location[1].toFloat())
-            shader.setLocalMatrix(shaderMatrix)
-            shaderPaint.shader = shader
-            shaderPaint.alpha = (entry.opacity * 255).toInt()
-            canvas.drawRoundRect(0f, 0f, w, h, radius, radius, shaderPaint)
+            glassPaint.shader = glassShader(entry.item, left, top)
+            glassPaint.alpha = (entry.opacity * 255).toInt()
+            canvas.drawRoundRect(0f, 0f, w, h, radius, radius, glassPaint)
+            val tint = tints.getOrPut(entry.item) { glassTint(entry.item, left, top, width, height, screenWidth, screenHeight, day) }
+            tintPaint.color = glassTintColor((tint * entry.opacity).toInt(), day)
+            canvas.drawRoundRect(0f, 0f, w, h, radius, radius, tintPaint)
         }
-        canvas.drawRoundRect(0f, 0f, w, h, radius, radius, tintPaint)
-        val inset = 0.5f * d
-        canvas.drawRoundRect(inset, inset, w - inset, h - inset, radius - inset, radius - inset, outlinePaint)
+        rim?.draw(canvas, 0f, 0f)
+    }
+
+    private fun glassShader(texture: Bitmap, left: Float, top: Float): Shader {
+        val lens = lens
+        if (lens != null) return refractions.getOrPut(texture) { lens.Refraction(texture) }.at(left, top, screenWidth, screenHeight)
+        flatMatrix.setScale(screenWidth.toFloat() / texture.width, screenHeight.toFloat() / texture.height)
+        flatMatrix.postTranslate(-left, -top)
+        return flats.getOrPut(texture) { BitmapShader(texture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }.apply { setLocalMatrix(flatMatrix) }
     }
 }

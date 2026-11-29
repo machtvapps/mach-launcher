@@ -49,20 +49,20 @@ class SkyPathTest {
     }
 
     @Test
-    fun `a light or dark background fixes the clouds whatever the time`() {
+    fun `a light or dark background fixes the peaks picture whatever the time`() {
         for (minutes in listOf(60, 13 * 60)) {
-            assertTrue(showsDayClouds(BackgroundChoice.light, minutes, lightFrom, darkFrom))
-            assertTrue(showsDayClouds(BackgroundChoice.cloudsDay, minutes, lightFrom, darkFrom))
-            assertFalse(showsDayClouds(BackgroundChoice.dark, minutes, lightFrom, darkFrom))
-            assertFalse(showsDayClouds(BackgroundChoice.cloudsNight, minutes, lightFrom, darkFrom))
+            assertTrue(isDaytime(BackgroundChoice.light, minutes, lightFrom, darkFrom))
+            assertTrue(isDaytime(BackgroundChoice.peaksDay, minutes, lightFrom, darkFrom))
+            assertFalse(isDaytime(BackgroundChoice.dark, minutes, lightFrom, darkFrom))
+            assertFalse(isDaytime(BackgroundChoice.peaksNight, minutes, lightFrom, darkFrom))
         }
     }
 
     @Test
-    fun `auto clouds and a custom image follow the Light from and Dark from times`() {
-        for (choice in listOf(BackgroundChoice.cloudsAuto, BackgroundChoice.picture)) {
-            assertTrue(showsDayClouds(choice, 13 * 60, lightFrom, darkFrom))
-            assertFalse(showsDayClouds(choice, 60, lightFrom, darkFrom))
+    fun `Peaks, auto and a custom image follow the Light from and Dark from times`() {
+        for (choice in listOf(BackgroundChoice.peaksAuto, BackgroundChoice.picture)) {
+            assertTrue(isDaytime(choice, 13 * 60, lightFrom, darkFrom))
+            assertFalse(isDaytime(choice, 60, lightFrom, darkFrom))
         }
     }
 }

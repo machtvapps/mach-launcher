@@ -25,7 +25,7 @@ private fun program(packageName: String, name: String, id: Long) = mapOf<String,
 private class FakeNavigator : PanelNavigator {
     val pushed = ArrayList<PanelPage>()
     var pops = 0
-    var aboutShown = false
+    var updatesChecked = false
     var homeChoiceShown = false
     var onPicked: ((String) -> Unit)? = null
 
@@ -37,8 +37,8 @@ private class FakeNavigator : PanelNavigator {
         pops++
     }
 
-    override fun showAbout() {
-        aboutShown = true
+    override fun checkUpdates() {
+        updatesChecked = true
     }
 
     override fun pickPhoto(onPicked: (String) -> Unit) {
@@ -67,7 +67,8 @@ class SettingsPagesTest {
         apps = AppsService(channel, preferences, backgroundScope)
         recommendations = RecommendationsService(channel, settings, backgroundScope, { 0L }, Random(7), StandardTestDispatcher(testScheduler))
         runCurrent()
-        return SettingsPages(apps, recommendations, settings, navigator) { pictures.add(it) }
+        val launcher = App(mapOf("packageName" to "io.github.machtvapps.machlauncher", "name" to "Mach Launcher", "version" to "1.2.0 (4)"), hidden = false)
+        return SettingsPages(apps, recommendations, settings, navigator, launcher) { pictures.add(it) }
     }
 
     private fun labels(page: PanelPage) = page.rows().map { it.label }
@@ -79,9 +80,9 @@ class SettingsPagesTest {
         val page = pages().first()
 
         assertEquals("Interface", page.title())
-        assertEquals(listOf("Applications", "Recommendations", "Background", "Screensaver", "Home screen", "About Mach Launcher"), labels(page))
+        assertEquals(listOf("Applications", "Recommendations", "Background", "Home screen", "Screensaver", "About Mach Launcher"), labels(page))
         assertTrue(page.rows().last().dividerBefore)
-        assertEquals(RowTrailing.None, page.rows().last().trailing)
+        assertEquals(RowTrailing.Chevron, page.rows().last().trailing)
     }
 
     @Test
@@ -92,10 +93,16 @@ class SettingsPagesTest {
     }
 
     @Test
-    fun `About opens its dialog`() = runTest {
+    fun `About opens its page with the launcher's header, text and update check`() = runTest {
         pages().first().row("About Mach Launcher").onPress()
 
-        assertTrue(navigator.aboutShown)
+        val page = navigator.pushed.single()
+        assertEquals("Mach Launcher", page.title())
+        assertEquals("1.2.0 (4)", page.appHeader!!.version)
+        assertEquals(3, page.paragraphs.size)
+        assertEquals(listOf("Check for updates"), labels(page))
+        page.row("Check for updates").onPress()
+        assertTrue(navigator.updatesChecked)
     }
 
     @Test
@@ -337,14 +344,14 @@ class SettingsPagesTest {
     fun `lists the six backgrounds in order with the current choice ticked`() = runTest {
         val page = pages().background()
 
-        assertEquals(listOf("Dark gradient", "Light gradient", "Clouds by night", "Clouds by day", "Clouds, auto", "Custom image"), labels(page))
-        assertEquals(RowTrailing.Check, page.row("Clouds by day").trailing)
-        assertEquals(RowTrailing.None, page.row("Dark gradient").trailing)
+        assertEquals(listOf("Black Mirror", "White Frost", "Peaks by night", "Peaks by day", "Peaks, auto", "Custom image"), labels(page))
+        assertEquals(RowTrailing.Check, page.row("Peaks by day").trailing)
+        assertEquals(RowTrailing.None, page.row("Black Mirror").trailing)
     }
 
     @Test
-    fun `Clouds, auto shows Light from and Dark from with their times`() = runTest {
-        settings.setBackgroundChoice(BackgroundChoice.cloudsAuto)
+    fun `Peaks, auto shows Light from and Dark from with their times`() = runTest {
+        settings.setBackgroundChoice(BackgroundChoice.peaksAuto)
         val page = pages().background()
 
         assertEquals(RowTrailing.Label("07:00"), page.row("Light from").trailing)
@@ -355,7 +362,7 @@ class SettingsPagesTest {
 
     @Test
     fun `Light from offers every half hour and closes after a choice`() = runTest {
-        settings.setBackgroundChoice(BackgroundChoice.cloudsAuto)
+        settings.setBackgroundChoice(BackgroundChoice.peaksAuto)
         val pages = pages()
         pages.background().row("Light from").onPress()
         val page = navigator.pushed.single()
@@ -375,10 +382,10 @@ class SettingsPagesTest {
         val page = pages.background()
 
         for ((name, choice) in listOf(
-            "Dark gradient" to BackgroundChoice.dark,
-            "Light gradient" to BackgroundChoice.light,
-            "Clouds by night" to BackgroundChoice.cloudsNight,
-            "Clouds by day" to BackgroundChoice.cloudsDay,
+            "Black Mirror" to BackgroundChoice.dark,
+            "White Frost" to BackgroundChoice.light,
+            "Peaks by night" to BackgroundChoice.peaksNight,
+            "Peaks by day" to BackgroundChoice.peaksDay,
         )) {
             page.row(name).onPress()
             assertEquals(choice, settings.backgroundChoice)
