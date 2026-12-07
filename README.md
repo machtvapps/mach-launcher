@@ -7,12 +7,12 @@ A launcher for Android TV: a dock of favourite apps, a grid of every TV app, and
 ## Screenshots
 
 <p>
-  <img src="site/screens/home-day.webp" width="49%" alt="Home over the Peaks by day background">
-  <img src="site/screens/recommendations-row-black-mirror.webp" width="49%" alt="Recommendations shown as a row of cards over Black Mirror">
+  <img src="fastlane/metadata/android/en-US/images/tvScreenshots/1.jpg" width="49%" alt="Home over the Peaks by day background">
+  <img src="fastlane/metadata/android/en-US/images/tvScreenshots/2.jpg" width="49%" alt="Recommendations shown as a row of cards over Black Mirror">
 </p>
 <p>
-  <img src="site/screens/recommendations-hero.webp" width="49%" alt="Recommendations shown as the background">
-  <img src="site/screens/settings-panel.webp" width="49%" alt="The settings panel">
+  <img src="fastlane/metadata/android/en-US/images/tvScreenshots/3.jpg" width="49%" alt="Recommendations shown as the background">
+  <img src="fastlane/metadata/android/en-US/images/tvScreenshots/4.jpg" width="49%" alt="The settings panel">
 </p>
 
 ## Features
